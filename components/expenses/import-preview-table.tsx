@@ -382,7 +382,7 @@ export function ImportPreviewTable({
                       onBulkUpdate(
                         selectedIds,
                         "expense_date",
-                        date.toISOString()
+                        format(date, "yyyy-MM-dd")
                       );
                     }
                   }}

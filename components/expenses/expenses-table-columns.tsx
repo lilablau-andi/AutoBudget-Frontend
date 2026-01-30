@@ -42,6 +42,32 @@ function SortIcon({ column }: { column: any }) {
 
 export const columns: ColumnDef<Expense>[] = [
   {
+    id: "select",
+    header: ({ table }) => (
+      <input
+        type="checkbox"
+        checked={
+          table.getIsAllPageRowsSelected() || table.getIsSomePageRowsSelected()
+        }
+        onChange={(e) => table.toggleAllPageRowsSelected(!!e.target.checked)}
+        aria-label="Alle auswählen"
+        className="h-4 w-4 rounded border-gray-300 accent-primary"
+      />
+    ),
+    cell: ({ row }) => (
+      <input
+        type="checkbox"
+        checked={row.getIsSelected()}
+        onChange={(e) => row.toggleSelected(!!e.target.checked)}
+        aria-label="Zeile auswählen"
+        className="h-4 w-4 rounded border-gray-300 accent-primary"
+      />
+    ),
+    enableSorting: false,
+    enableHiding: false,
+    size: 40,
+  },
+  {
     accessorKey: "expense_date",
     header: ({ column }) => (
       <Button

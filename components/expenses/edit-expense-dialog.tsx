@@ -52,7 +52,7 @@ export default function EditExpenseDialog({
   const [formData, setFormData] = useState({
     description: expense.description || "",
     amount: expense.amount.toString().replace(".", ","),
-    date: expense.expense_date.split("T")[0],
+    date: format(new Date(expense.expense_date), "yyyy-MM-dd"),
     categoryId: expense.category_id?.toString() || "",
   });
   const [dateValue, setDateValue] = useState(
@@ -66,7 +66,7 @@ export default function EditExpenseDialog({
     setFormData({
       description: expense.description || "",
       amount: expense.amount.toString().replace(".", ","),
-      date: expense.expense_date.split("T")[0],
+      date: format(new Date(expense.expense_date), "yyyy-MM-dd"),
       categoryId: expense.category_id?.toString() || "",
     });
     setDateValue(formatDate(new Date(expense.expense_date)));
@@ -185,7 +185,7 @@ export default function EditExpenseDialog({
                         if (isValidDate(parsedDate)) {
                           setFormData((prev) => ({
                             ...prev,
-                            date: parsedDate.toISOString().split("T")[0],
+                            date: format(parsedDate, "yyyy-MM-dd"),
                           }));
                         }
                       } catch {
@@ -227,7 +227,7 @@ export default function EditExpenseDialog({
                           if (date) {
                             setFormData((prev) => ({
                               ...prev,
-                              date: date.toISOString().split("T")[0],
+                              date: format(date, "yyyy-MM-dd"),
                             }));
                             setDateValue(formatDate(date));
                             setCalendarOpen(false);

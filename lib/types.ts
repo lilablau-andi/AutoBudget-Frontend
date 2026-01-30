@@ -5,8 +5,6 @@ export type Category = {
   created_at: string;
 };
 
-
-
 export type Expense = {
   id: number;
   amount: number;
@@ -31,8 +29,6 @@ export type ImportPreviewResponse = {
   headers_found: string[];
 };
 
-
-
 export type PaginationMeta = {
   total_count: number;
   total_pages: number;
@@ -45,8 +41,26 @@ export type PaginatedResponse<T> = {
   meta: PaginationMeta;
 };
 
-export type CategoryAnalyticsData = {
+export type GroupedAnalyticsData = {
   date: string;
-  sum: number;
-  category_name: string;
+  values: Record<string, number>;
+  total: number;
+};
+
+export type CategorySuggestion = {
+  description: string;
+  suggested_category_id: number;
+  confidence: number;
+};
+
+export type SummaryAnalytics = {
+  start_date: string;
+  end_date: string;
+  total_income: number;
+  total_expenses: number;
+  net_balance: number;
+};
+
+export type LargestExpenseResponse = {
+  expense: Expense | null;
 };

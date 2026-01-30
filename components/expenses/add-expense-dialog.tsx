@@ -1,3 +1,5 @@
+"use client";
+
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Plus } from "@hugeicons/core-free-icons";
@@ -29,6 +31,7 @@ import { CategorySelect } from "./category-select";
 
 interface AddExpenseDialogProps {
   onExpenseAdded?: () => void;
+  defaultType?: "expense" | "income";
 }
 
 function formatDate(date: Date | undefined) {
@@ -42,13 +45,14 @@ function isValidDate(date: Date | undefined) {
 
 export default function AddExpenseDialog({
   onExpenseAdded,
+  defaultType = "expense",
 }: AddExpenseDialogProps) {
   const [open, setOpen] = useState(false);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [formData, setFormData] = useState({
     description: "",
     amount: "",
-    date: new Date().toISOString().split("T")[0],
+    date: format(new Date(), "yyyy-MM-dd"),
     categoryId: "",
   });
   const [dateValue, setDateValue] = useState(formatDate(new Date()));
@@ -73,7 +77,7 @@ export default function AddExpenseDialog({
         category_id: isNaN(parseInt(formData.categoryId))
           ? 1
           : parseInt(formData.categoryId),
-        type: "expense",
+        type: defaultType,
       });
 
       setOpen(false);
@@ -81,7 +85,7 @@ export default function AddExpenseDialog({
       setFormData({
         description: "",
         amount: "",
-        date: new Date().toISOString().split("T")[0],
+        date: format(new Date(), "yyyy-MM-dd"),
         categoryId: "",
       });
       setDateValue(formatDate(new Date()));
@@ -108,17 +112,21 @@ export default function AddExpenseDialog({
         render={
           <Button>
             <HugeiconsIcon icon={Plus} />
-            Ausgabe hinzufügen
+            {defaultType === "expense" ? "Ausgabe" : "Einnahme"} hinzufügen
           </Button>
         }
       />
       <DialogContent className="sm:max-w-[425px]">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
-            <DialogTitle>Ausgabe hinzufügen</DialogTitle>
+            <DialogTitle>
+              {defaultType === "expense" ? "Ausgabe" : "Einnahme"} hinzufügen
+            </DialogTitle>
             <DialogDescription>
-              Füge hier Deine Ausgabe hinzu. Drücke &apos;speichern&apos;, um
-              Deine Ausgabe hinzuzufügen.
+              Füge hier Deine{" "}
+              {defaultType === "expense" ? "Ausgabe" : "Einnahme"} hinzu. Drücke
+              &apos;speichern&apos;, um Deine{" "}
+              {defaultType === "expense" ? "Ausgabe" : "Einnahme"} hinzuzufügen.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
@@ -148,7 +156,7 @@ export default function AddExpenseDialog({
                   pattern="^[0-9]+([,.][0-9]{0,2})?$"
                   onInvalid={(e) =>
                     (e.target as HTMLInputElement).setCustomValidity(
-                      "Bitte geben Sie einen gültigen Betrag ein (z.B. 12,34)"
+                      "Bitte geben Sie einen gültigen Betrag ein (z.B. 12,34)",
                     )
                   }
                   onInput={(e) =>
@@ -172,12 +180,12 @@ export default function AddExpenseDialog({
                           e.target.value,
                           "dd.MM.yyyy",
                           new Date(),
-                          { locale: de }
+                          { locale: de },
                         );
                         if (isValidDate(parsedDate)) {
                           setFormData((prev) => ({
                             ...prev,
-                            date: parsedDate.toISOString().split("T")[0],
+                            date: format(parsedDate, "yyyy-MM-dd"),
                           }));
                         }
                       } catch {
@@ -219,7 +227,7 @@ export default function AddExpenseDialog({
                           if (date) {
                             setFormData((prev) => ({
                               ...prev,
-                              date: date.toISOString().split("T")[0],
+                              date: format(date, "yyyy-MM-dd"),
                             }));
                             setDateValue(formatDate(date));
                             setCalendarOpen(false);
@@ -232,10 +240,6 @@ export default function AddExpenseDialog({
                 </div>
               </div>
             </div>
-            {/* 
-              TODO: Replace with a proper Category Select component when the categories API is available. 
-              Currently using a simple ID input or defaulting if left empty in logic.
-            */}
             <div className="grid gap-2">
               <Label htmlFor="categoryId">Kategorie</Label>
               <CategorySelect

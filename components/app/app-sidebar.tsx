@@ -25,12 +25,12 @@ import {
   SidebarMenuSubItem,
 } from "@/components/ui/sidebar";
 import { NavUser } from "../ui/nav-user";
-import { Button } from "../ui/button";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import AddExpenseDialog from "../expenses/add-expense-dialog";
 
 // Menu items.
 const items = [
@@ -40,18 +40,22 @@ const items = [
     icon: DashboardSpeed01Icon,
   },
   {
-    title: "Ausgaben",
+    title: "Transaktionen",
     url: "#",
     icon: Coins01Icon,
     isActive: true,
     items: [
       {
-        title: "Alle Ausgaben",
-        url: "/app/ausgaben/all",
+        title: "Alle Transaktionen",
+        url: "/app/transaktionen/all",
       },
       {
-        title: "Wiederkehrend",
-        url: "/ausgaben/wiederkehrend",
+        title: "Ausgaben",
+        url: "/app/transaktionen/ausgaben",
+      },
+      {
+        title: "Einnahmen",
+        url: "/app/transaktionen/einnahmen",
       },
     ],
   },
@@ -60,21 +64,23 @@ const items = [
     url: "/app/kategorien",
     icon: BlockGameIcon,
   },
+  // Auskommentiert für Später - WIP
+  // {
+  //   title: "Ziele",
+  //   url: "/ziele",
+  //   icon: RacingFlagIcon,
+  // },
   {
-    title: "Ziele",
-    url: "/ziele",
-    icon: RacingFlagIcon,
-  },
-  {
-    title: "Limits",
-    url: "/limits",
+    title: "Budgets",
+    url: "/app/budgets",
     icon: AlertDiamondIcon,
   },
-  {
-    title: "Prognosen",
-    url: "/prognosen",
-    icon: Brain03Icon,
-  },
+  // Auskommentiert für Später - WIP
+  // {
+  //   title: "Prognosen",
+  //   url: "/prognosen",
+  //   icon: Brain03Icon,
+  // },
 ];
 
 const data = {
@@ -97,10 +103,7 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
-                <Button>
-                  <HugeiconsIcon icon={PlusSignIcon} />
-                  Neue Ausgabe
-                </Button>
+                <AddExpenseDialog defaultType="expense" />
               </SidebarMenuItem>
               {items.map((item) => {
                 if (item.items && item.items.length > 0) {

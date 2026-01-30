@@ -36,7 +36,10 @@ export function CategoryCell({ expense, onExpenseUpdated }: CategoryCellProps) {
       const token = data.session?.access_token;
       if (!token) return;
 
-      const fetchedCategories = await getCategories(token);
+      const fetchedCategories = await getCategories(
+        token,
+        expense.type as "expense" | "income"
+      );
       setCategories(fetchedCategories);
     } catch (error) {
       console.error("Failed to load categories:", error);

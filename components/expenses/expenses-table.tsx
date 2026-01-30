@@ -18,10 +18,16 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Expense, Category, PaginationMeta } from "../../lib/types";
+import {
+  Expense,
+  Category,
+  PaginationMeta,
+  SummaryAnalytics,
+} from "../../lib/types";
 import { ExpensesTableToolbar } from "./expenses-table-toolbar";
+import { SummaryValue } from "../analytics/summary-value";
 import { columns } from "./expenses-table-columns";
 import { DateRange } from "react-day-picker";
 import {
@@ -33,7 +39,6 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination";
-
 interface ExpensesTableProps {
   data: Expense[];
   loading?: boolean;
@@ -48,7 +53,14 @@ interface ExpensesTableProps {
   onPageChange?: (page: number) => void;
   selectedType?: "expense" | "income";
   onTypeChange?: (type: "expense" | "income" | undefined) => void;
+  summaryData?: SummaryAnalytics;
+  sorting?: SortingState;
+  onSortingChange?: OnChangeFn<SortingState>;
 }
+
+import { useExpenseMutations } from "../../hooks/use-expenses";
+import { toast } from "sonner";
+import { OnChangeFn } from "@tanstack/react-table";
 
 export function ExpensesTable({
   data,
@@ -64,9 +76,15 @@ export function ExpensesTable({
   onPageChange,
   selectedType,
   onTypeChange,
+  summaryData,
+  sorting,
+  onSortingChange,
 }: ExpensesTableProps) {
-  const [sorting, setSorting] = useState<SortingState>([]);
+  // const [sorting, setSorting] = useState<SortingState>([]); // Lifted up
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const [rowSelection, setRowSelection] = useState({});
+
+  const { bulkUpdateExpenses, bulkDeleteExpenses } = useExpenseMutations();
 
   const table = useReactTable({
     data,
@@ -74,17 +92,49 @@ export function ExpensesTable({
     state: {
       sorting,
       columnFilters,
+      rowSelection,
     },
-    onSortingChange: setSorting,
+    enableRowSelection: true,
+    onRowSelectionChange: setRowSelection,
+    onSortingChange: onSortingChange,
     onColumnFiltersChange: setColumnFilters,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
+    getRowId: (row) => row.id.toString(),
     meta: {
       onExpenseDeleted,
       onExpenseUpdated,
     },
   });
+
+  const selectedIds = Object.keys(rowSelection)
+    .map(Number)
+    .filter((id) => !isNaN(id));
+
+  const handleBulkUpdate = async (ids: number[], field: string, value: any) => {
+    try {
+      await bulkUpdateExpenses({ ids, data: { [field]: value } });
+      toast.success(`${ids.length} Transaktionen aktualisiert`);
+      setRowSelection({});
+      onExpenseUpdated?.();
+    } catch (error) {
+      console.error("Bulk update failed:", error);
+      toast.error("Fehler beim Aktualisieren der Transaktionen");
+    }
+  };
+
+  const handleBulkDelete = async (ids: number[]) => {
+    try {
+      await bulkDeleteExpenses(ids);
+      toast.success(`${ids.length} Transaktionen gelöscht`);
+      setRowSelection({});
+      onExpenseDeleted?.();
+    } catch (error) {
+      console.error("Bulk delete failed:", error);
+      toast.error("Fehler beim Löschen der Transaktionen");
+    }
+  };
 
   return (
     <>
@@ -96,6 +146,10 @@ export function ExpensesTable({
         onCategoryIdsChange={onCategoryIdsChange}
         selectedType={selectedType}
         onTypeChange={onTypeChange}
+        selectedIds={selectedIds}
+        onBulkUpdate={handleBulkUpdate}
+        onBulkDelete={handleBulkDelete}
+        onClearSelection={() => setRowSelection({})}
       />
       <div>
         <Table>
@@ -106,7 +160,7 @@ export function ExpensesTable({
                   <TableHead key={header.id}>
                     {flexRender(
                       header.column.columnDef.header,
-                      header.getContext()
+                      header.getContext(),
                     )}
                   </TableHead>
                 ))}
@@ -132,7 +186,7 @@ export function ExpensesTable({
                     <TableCell key={cell.id}>
                       {flexRender(
                         cell.column.columnDef.cell,
-                        cell.getContext()
+                        cell.getContext(),
                       )}
                     </TableCell>
                   ))}
@@ -152,16 +206,21 @@ export function ExpensesTable({
 
           <TableFooter>
             <TableRow>
-              <TableCell colSpan={4}>Gesamt</TableCell>
-              <TableCell className="text-right">
-                {new Intl.NumberFormat("de-DE", {
-                  style: "currency",
-                  currency: "EUR",
-                }).format(
-                  data.reduce((total, expense) => total + expense.amount, 0)
-                )}
+              <TableCell colSpan={5}>Gesamt</TableCell>
+              <TableCell colSpan={1} className="text-right">
+                <SummaryValue
+                  value={
+                    selectedType === "expense"
+                      ? summaryData?.total_expenses
+                      : selectedType === "income"
+                        ? summaryData?.total_income
+                        : summaryData?.net_balance
+                  }
+                  type={selectedType || "all"}
+                  loading={!summaryData}
+                />
               </TableCell>
-              <TableCell />
+              <TableCell></TableCell>
             </TableRow>
           </TableFooter>
         </Table>

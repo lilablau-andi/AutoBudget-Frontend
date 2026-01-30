@@ -1,29 +1,38 @@
 "use client";
 
+// Hier werden nur einnahmen gezeigt.
+
 import { SetHeaderTitle } from "@/components/app/header-context";
 import { ExpensesTable } from "@/components/expenses/expenses-table";
 import { useEffect, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { getExpenses } from "@/utils/api/expenses";
-import { Expense, Category, PaginationMeta } from "@/lib/types";
+import {
+  Expense,
+  Category,
+  PaginationMeta,
+  SummaryAnalytics,
+} from "@/lib/types";
 import AddExpenseDialog from "@/components/expenses/add-expense-dialog";
 import ImportCSVDialog from "@/components/expenses/import-csv-dialog";
 import { subDays, format } from "date-fns";
 import { DateRange } from "react-day-picker";
 import { getCategories } from "@/utils/api/categories";
+import { getSummaryAnalytics } from "@/utils/api/analytics";
 
-export default function AllExpensesPage() {
+export default function IncomePage() {
   const supabase = createClient();
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta | undefined>();
+  const [summary, setSummary] = useState<SummaryAnalytics | undefined>();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [loading, setLoading] = useState(true);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<number[]>([]);
-  const [selectedType, setSelectedType] = useState<
-    "expense" | "income" | undefined
-  >();
+  // Hardcoded to income
+  const selectedType = "income";
+
   const [dateRange, setDateRange] = useState<DateRange | undefined>({
     from: subDays(new Date(), 30),
     to: new Date(),
@@ -38,10 +47,12 @@ export default function AllExpensesPage() {
     try {
       const start = dateRange?.from
         ? format(dateRange.from, "yyyy-MM-dd")
-        : undefined;
+        : format(subDays(new Date(), 30), "yyyy-MM-dd");
       const end = dateRange?.to
         ? format(dateRange.to, "yyyy-MM-dd")
-        : undefined;
+        : format(new Date(), "yyyy-MM-dd");
+
+      // Fetch expenses
       const response = await getExpenses(
         token,
         start,
@@ -49,10 +60,14 @@ export default function AllExpensesPage() {
         selectedCategoryIds,
         selectedType,
         page,
-        pageSize
+        pageSize,
       );
       setExpenses(response.items);
       setPagination(response.meta);
+
+      // Fetch summary
+      const summaryData = await getSummaryAnalytics(token, start, end);
+      setSummary(summaryData);
     } catch (error) {
       console.error("Failed to load expenses:", error);
     } finally {
@@ -84,11 +99,14 @@ export default function AllExpensesPage() {
   return (
     <div>
       <SetHeaderTitle
-        title="Alle Ausgaben"
+        title="Einnahmen"
         action={
           <div className="flex gap-2">
             <ImportCSVDialog />
-            <AddExpenseDialog onExpenseAdded={loadExpenses} />
+            <AddExpenseDialog
+              onExpenseAdded={loadExpenses}
+              defaultType="income"
+            />
           </div>
         }
       />
@@ -107,14 +125,12 @@ export default function AllExpensesPage() {
           setPage(1);
         }}
         selectedType={selectedType}
-        onTypeChange={(type) => {
-          setSelectedType(type);
-          setPage(1);
-        }}
+        // onTypeChange is not passed here because we want to lock the type
         onExpenseDeleted={loadExpenses}
         onExpenseUpdated={loadExpenses}
         pagination={pagination}
         onPageChange={setPage}
+        summaryData={summary}
       />
     </div>
   );

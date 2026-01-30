@@ -13,18 +13,18 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createClient } from "@/utils/supabase/client";
-import { getImportPreview } from "@/utils/api/expenses";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { FileUploadIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { useExpenseMutations } from "@/hooks/use-expenses";
 
 export default function ImportCSVDialog() {
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const { uploadImport } = useExpenseMutations();
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -41,33 +41,14 @@ export default function ImportCSVDialog() {
 
     setLoading(true);
 
-    const performImport = async () => {
-      const supabase = createClient();
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
-
-      if (!token) throw new Error("Nicht authentifiziert");
-
-      const previewData = await getImportPreview(token, file);
-      console.log("Preview Data received from backend:", previewData);
-
-      // Store data in sessionStorage for the preview page
-      sessionStorage.setItem(
-        "import_preview_data",
-        JSON.stringify(previewData)
-      );
-
-      setOpen(false);
-      router.push("/app/ausgaben/import"); // User suggested path
-      return previewData;
-    };
-
     try {
-      await toast.promise(performImport(), {
-        loading: "CSV wird analysiert...",
-        success: "Vorschau erstellt - leite weiter zur Überprüfung",
+      await toast.promise(uploadImport(file), {
+        loading: "CSV wird hochgeladen...",
+        success: "Entwürfe erstellt - leite weiter zur Überprüfung",
         error: "Fehler beim Importieren der CSV",
       });
+      setOpen(false);
+      router.push("/app/transaktionen/import");
     } catch (error) {
       console.error(error);
     } finally {
@@ -88,7 +69,7 @@ export default function ImportCSVDialog() {
       <DialogContent className="sm:max-w-[425px]">
         <form onSubmit={handleSubmit}>
           <DialogHeader>
-            <DialogTitle>Ausgaben importieren</DialogTitle>
+            <DialogTitle>Transaktionen importieren</DialogTitle>
             <DialogDescription>
               Lade hier deine CSV-Datei hoch. Wir erstellen eine Vorschau, damit
               du die Daten vor dem Speichern prüfen kannst.
