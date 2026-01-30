@@ -9,8 +9,14 @@ export interface Category {
   created_at: string
 }
 
-export async function getCategories(token: string): Promise<Category[]> {
-  const res = await fetch(`${API_BASE_URL}/categories`, {
+// Ruft die Liste aller Kategorien vom Server ab, um die Konsistenz der Daten sicherzustellen.
+export async function getCategories(token: string, type?: CategoryType): Promise<Category[]> {
+  const url = new URL(`${API_BASE_URL}/categories`)
+  if (type) {
+    url.searchParams.append("type", type)
+  }
+
+  const res = await fetch(url.toString(), {
     headers: {
       Authorization: `Bearer ${token}`,
     },
@@ -23,6 +29,7 @@ export async function getCategories(token: string): Promise<Category[]> {
   return res.json()
 }
 
+// Legt eine neue Kategorie im Backend an, um Ausgaben besser sortieren zu können.
 export async function createCategory(
   token: string,
   category: FormData | {
@@ -48,6 +55,7 @@ export async function createCategory(
   return res.json()
 }
 
+// Ersetzt alle Daten einer bestehenden Kategorie auf dem Server durch neue Werte.
 export async function updateCategory(
   token: string,
   id: number,
@@ -72,6 +80,7 @@ export async function updateCategory(
   return res.json()
 }
 
+// Löscht eine Kategorie dauerhaft aus der Datenbank des Backends.
 export async function deleteCategory(token: string, id: number) {
   const res = await fetch(`${API_BASE_URL}/categories/${id}`, {
     method: "DELETE",
@@ -85,6 +94,7 @@ export async function deleteCategory(token: string, id: number) {
   }
 }
 
+// Aktualisiert gezielt einzelne Felder einer Kategorie auf dem Server.
 export async function patchCategory(
   token: string,
   id: number,

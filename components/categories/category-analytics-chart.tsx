@@ -10,6 +10,7 @@ import {
   Pie,
   PieChart,
   XAxis,
+  YAxis,
 } from "recharts";
 import { format, subDays, differenceInDays, isSameDay } from "date-fns";
 import { de } from "date-fns/locale";
@@ -24,9 +25,6 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
-import { createClient } from "@/utils/supabase/client";
-import { getCategoryAnalytics } from "@/utils/api/analytics";
-import { CategoryAnalyticsData } from "@/lib/types";
 import {
   Popover,
   PopoverContent,
@@ -60,119 +58,85 @@ const DAY_OPTIONS = [
   { label: "Letztes Jahr", value: 365 },
 ];
 
+import { useCategoryAnalytics } from "@/hooks/use-analytics";
+import { useCategories } from "@/hooks/use-categories";
+import { Category } from "@/lib/types";
+
 export function CategoryAnalyticsChart() {
-  const supabase = createClient();
   const [view, setView] = React.useState("area");
+  const [groupBy, setGroupBy] = React.useState<"day" | "week" | "month">("day");
   const [dateRange, setDateRange] = React.useState<DateRange | undefined>({
     from: subDays(new Date(), 30),
     to: new Date(),
   });
   const [daysOpen, setDaysOpen] = React.useState(false);
-  const [data, setData] = React.useState<CategoryAnalyticsData[]>([]);
-  const [loading, setLoading] = React.useState(true);
 
-  const loadData = React.useCallback(async () => {
-    if (!dateRange?.from || !dateRange?.to) return;
+  const startStr = dateRange?.from
+    ? format(dateRange.from, "yyyy-MM-dd")
+    : format(subDays(new Date(), 30), "yyyy-MM-dd");
+  const endStr = dateRange?.to
+    ? format(dateRange.to, "yyyy-MM-dd")
+    : format(new Date(), "yyyy-MM-dd");
 
-    const { data: sessionData } = await supabase.auth.getSession();
-    const token = sessionData.session?.access_token;
-    if (!token) return;
-
-    setLoading(true);
-    try {
-      const analytics = await getCategoryAnalytics(
-        token,
-        format(dateRange.from, "yyyy-MM-dd"),
-        format(dateRange.to, "yyyy-MM-dd")
-      );
-      setData(analytics);
-    } catch (error) {
-      console.error("Failed to load analytics:", error);
-    } finally {
-      setLoading(false);
-    }
-  }, [supabase, dateRange]);
-
-  React.useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  const slugify = (text: string) =>
-    text
-      .toLowerCase()
-      .replace(/ /g, "-")
-      .replace(/[^\w-]+/g, "");
+  const { data = [], isLoading: loading } = useCategoryAnalytics(
+    startStr,
+    endStr,
+    groupBy,
+    undefined,
+    "expense",
+  );
 
   const categories = React.useMemo(() => {
-    const cats = new Map<string, string>(); // slug -> original name
-    data.forEach((item) =>
-      cats.set(slugify(item.category_name), item.category_name)
-    );
-    return Array.from(cats.entries());
+    const cats = new Set<string>();
+    data.forEach((item) => {
+      Object.keys(item.values).forEach((cat) => cats.add(cat));
+    });
+    return Array.from(cats);
   }, [data]);
 
   const chartData = React.useMemo(() => {
-    if (!dateRange?.from || !dateRange?.to) return [];
-
-    const map = new Map<string, any>();
-    data.forEach((item) => {
-      const slug = slugify(item.category_name);
-      if (!map.has(item.date)) {
-        map.set(item.date, { date: item.date });
-      }
-      const entry = map.get(item.date);
-      entry[slug] = item.sum;
-    });
-
-    const result = [];
-    const start = new Date(dateRange.from);
-    const end = new Date(dateRange.to);
-
-    // Get all category slugs to fill with 0
-    const catSlugs = categories.map(([slug]) => slug);
-
-    for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-      const dateStr = format(d, "yyyy-MM-dd");
-      const entry = { ...(map.get(dateStr) || { date: dateStr }) };
-
-      // Ensure every category has at least 0 if missing
-      catSlugs.forEach((slug) => {
-        if (entry[slug] === undefined) {
-          entry[slug] = 0;
-        }
+    return data.map((item) => {
+      const dataPoint: Record<string, any> = { date: item.date };
+      // Ensure every category has at least a 0 value to prevent gaps in stacked charts
+      categories.forEach((cat) => {
+        dataPoint[cat] = item.values[cat] || 0;
       });
-
-      result.push(entry);
-    }
-
-    return result.sort(
-      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
-    );
-  }, [data, dateRange, categories]);
+      return dataPoint;
+    });
+  }, [data, categories]);
 
   const pieData = React.useMemo(() => {
-    const map = new Map<string, number>();
+    const totals: Record<string, number> = {};
     data.forEach((item) => {
-      const slug = slugify(item.category_name);
-      map.set(slug, (map.get(slug) || 0) + item.sum);
+      Object.entries(item.values).forEach(([cat, val]) => {
+        totals[cat] = (totals[cat] || 0) + val;
+      });
     });
-    return Array.from(map.entries()).map(([slug, sum]) => ({
-      category: slug,
+    return Object.entries(totals).map(([cat, sum]) => ({
+      category: cat,
       sum: sum,
-      fill: `var(--color-${slug})`,
+      fill: `var(--color-${cat})`,
     }));
   }, [data]);
 
+  const { data: categoryList = [] } = useCategories();
+
   const chartConfig = React.useMemo(() => {
     const config: ChartConfig = {};
-    categories.forEach(([slug, name], index) => {
-      config[slug] = {
-        label: name,
+    categories.forEach((cat, index) => {
+      // Try to find a readable name from the category list
+      const categoryInfo = categoryList.find(
+        (c: Category) =>
+          c.name.toLowerCase().replace(/ /g, "-") === cat || c.name === cat,
+      );
+
+      config[cat] = {
+        label: categoryInfo?.name || cat,
         color: `var(--chart-${(index % 5) + 1})`,
       };
     });
     return config;
-  }, [categories]);
+  }, [categories, categoryList]);
 
   const getActiveLabel = () => {
     if (!dateRange || !dateRange.from) return "Zeitraum auswählen";
@@ -191,7 +155,7 @@ export function CategoryAnalyticsChart() {
     return `${format(dateRange.from, "dd.MM.yy", { locale: de })} - ${format(
       dateRange.to,
       "dd.MM.yy",
-      { locale: de }
+      { locale: de },
     )}`;
   };
 
@@ -203,6 +167,24 @@ export function CategoryAnalyticsChart() {
         </div>
 
         <div className="flex w-full items-center gap-4 justify-between">
+          <Tabs
+            value={groupBy}
+            onValueChange={(v) => v && setGroupBy(v as any)}
+            className="h-9"
+          >
+            <TabsList className="bg-muted p-1">
+              <TabsTrigger value="day" className="px-3 text-xs">
+                Tag
+              </TabsTrigger>
+              <TabsTrigger value="week" className="px-3 text-xs">
+                Woche
+              </TabsTrigger>
+              <TabsTrigger value="month" className="px-3 text-xs">
+                Monat
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+
           <Tabs
             value={view}
             onValueChange={(v) => v && setView(v)}
@@ -283,7 +265,7 @@ export function CategoryAnalyticsChart() {
                         size="sm"
                         className={cn(
                           "justify-start font-normal h-8",
-                          isActive && "bg-muted"
+                          isActive && "bg-muted",
                         )}
                         onClick={() => {
                           setDateRange({
@@ -351,43 +333,98 @@ export function CategoryAnalyticsChart() {
         ) : (
           <ChartContainer
             config={chartConfig}
-            className="aspect-auto h-[250px] w-full"
+            className="aspect-auto h-[350px] w-full" // Etwas mehr Höhe für bessere Wirkung
           >
             {view === "area" ? (
-              <AreaChart data={chartData}>
-                <CartesianGrid vertical={false} />
+              <AreaChart
+                data={chartData}
+                margin={{ left: 12, right: 12, top: 10 }}
+              >
+                <defs>
+                  {/* Wir generieren dynamisch Gradients für jede gefundene Kategorie */}
+                  {categories.map((cat) => (
+                    <linearGradient
+                      key={`gradient-${cat}`}
+                      id={`fill-${cat}`}
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="5%"
+                        stopColor={`var(--color-${cat})`}
+                        stopOpacity={0.4}
+                      />
+                      <stop
+                        offset="95%"
+                        stopColor={`var(--color-${cat})`}
+                        stopOpacity={0.05}
+                      />
+                    </linearGradient>
+                  ))}
+                </defs>
+                <CartesianGrid
+                  vertical={false}
+                  strokeDasharray="3 3"
+                  opacity={0.4}
+                />
                 <XAxis
                   dataKey="date"
                   tickLine={false}
                   axisLine={false}
-                  tickMargin={8}
+                  tickMargin={12}
                   minTickGap={32}
                   tickFormatter={(value) => {
                     const date = new Date(value);
+                    if (groupBy === "month")
+                      return format(date, "MMM yyyy", { locale: de });
+                    if (groupBy === "week") return `KW ${format(date, "w")}`;
                     return format(date, "d. MMM", { locale: de });
                   }}
                 />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  tickMargin={12}
+                  tickFormatter={(value) => `€${value.toLocaleString("de-DE")}`}
+                  domain={[0, "auto"]}
+                  allowDataOverflow={false}
+                />
                 <ChartTooltip
-                  cursor={false}
+                  cursor={{ stroke: "var(--border)", strokeWidth: 1 }}
                   content={
                     <ChartTooltipContent
-                      labelFormatter={(value) => {
-                        return format(new Date(value), "PPP", { locale: de });
-                      }}
-                      indicator="dot"
+                      labelFormatter={(value) =>
+                        format(new Date(value), "dd. MMMM yyyy", { locale: de })
+                      }
+                      indicator="line"
+                      formatter={(value, name) => (
+                        <div className="flex flex-1 justify-between gap-4 items-center min-w-[150px]">
+                          <span className="text-muted-foreground">{name}</span>
+                          <span className="font-mono font-medium tabular-nums text-foreground">
+                            {new Intl.NumberFormat("de-DE", {
+                              style: "currency",
+                              currency: "EUR",
+                            }).format(value as number)}
+                          </span>
+                        </div>
+                      )}
                     />
                   }
                 />
-                {categories.map(([slug, name]) => (
+                {categories.map((cat, index) => (
                   <Area
-                    key={slug}
-                    dataKey={slug}
-                    type="monotone"
-                    fill={`var(--color-${slug})`}
-                    fillOpacity={0.4}
-                    stroke={`var(--color-${slug})`}
+                    key={cat}
+                    dataKey={cat}
+                    type="monotone" // Stabilere Kurve als "natural", verhindert Dipping unter 0
+                    fill={`url(#fill-${cat})`} // Nutzt den neuen dynamischen Gradient
+                    stroke={`var(--color-${cat})`}
+                    strokeWidth={2.5} // Etwas dickerer Stroke für mehr Kontur
                     stackId="a"
                     connectNulls
+                    animationDuration={1500}
+                    baseLine={0}
                   />
                 ))}
                 <ChartLegend content={<ChartLegendContent />} />
@@ -403,6 +440,9 @@ export function CategoryAnalyticsChart() {
                   minTickGap={32}
                   tickFormatter={(value) => {
                     const date = new Date(value);
+                    if (groupBy === "month")
+                      return format(date, "MMM yyyy", { locale: de });
+                    if (groupBy === "week") return `KW ${format(date, "w")}`;
                     return format(date, "d. MMM", { locale: de });
                   }}
                 />
@@ -411,18 +451,36 @@ export function CategoryAnalyticsChart() {
                   content={
                     <ChartTooltipContent
                       labelFormatter={(value) => {
-                        return format(new Date(value), "PPP", { locale: de });
+                        const date = new Date(value);
+                        if (groupBy === "month")
+                          return format(date, "MMMM yyyy", { locale: de });
+                        if (groupBy === "week")
+                          return `Woche vom ${format(date, "P", {
+                            locale: de,
+                          })}`;
+                        return format(date, "PPP", { locale: de });
                       }}
                       indicator="dot"
+                      formatter={(value, name) => (
+                        <div className="flex flex-1 justify-between gap-4 items-center min-w-[150px]">
+                          <span className="text-muted-foreground">{name}</span>
+                          <span className="font-mono font-medium tabular-nums text-foreground">
+                            {new Intl.NumberFormat("de-DE", {
+                              style: "currency",
+                              currency: "EUR",
+                            }).format(value as number)}
+                          </span>
+                        </div>
+                      )}
                     />
                   }
                 />
-                {categories.map(([slug, name], index) => (
+                {categories.map((cat, index) => (
                   <Bar
-                    key={slug}
-                    dataKey={slug}
+                    key={cat}
+                    dataKey={cat}
                     stackId="a"
-                    fill={`var(--color-${slug})`}
+                    fill={`var(--color-${cat})`}
                     radius={
                       index === categories.length - 1
                         ? [4, 4, 0, 0]
@@ -436,7 +494,22 @@ export function CategoryAnalyticsChart() {
               <PieChart>
                 <ChartTooltip
                   cursor={false}
-                  content={<ChartTooltipContent hideLabel />}
+                  content={
+                    <ChartTooltipContent
+                      hideLabel
+                      formatter={(value, name) => (
+                        <div className="flex flex-1 justify-between gap-4 items-center min-w-[150px]">
+                          <span className="text-muted-foreground">{name}</span>
+                          <span className="font-mono font-medium tabular-nums text-foreground">
+                            {new Intl.NumberFormat("de-DE", {
+                              style: "currency",
+                              currency: "EUR",
+                            }).format(value as number)}
+                          </span>
+                        </div>
+                      )}
+                    />
+                  }
                 />
                 <Pie
                   data={pieData}

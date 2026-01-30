@@ -27,7 +27,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { createClient } from "@/utils/supabase/client";
+import { useCategoryMutations } from "@/hooks/use-categories";
 import { toast } from "sonner";
 import EditCategoryDialog from "./edit-category-dialog";
 
@@ -38,38 +38,27 @@ interface CategoryActionsProps {
 
 export function CategoryActions({ row, table }: CategoryActionsProps) {
   const category = row.original;
-  const supabase = createClient();
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
+
+  const { deleteCategory: deleteCategoryMutation, isDeleting } =
+    useCategoryMutations();
 
   const handleDelete = async () => {
-    setIsDeleting(true);
-
-    const deleteAction = async () => {
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
-
-      if (!token) throw new Error("Nicht authentifiziert");
-
-      await deleteCategory(token, category.id);
+    try {
+      await toast.promise(deleteCategoryMutation(category.id), {
+        loading: "Wird gelöscht...",
+        success: `Kategorie "${category.name}" wurde gelöscht`,
+        error: "Fehler beim Löschen der Kategorie",
+      });
 
       const meta = table.options.meta as { onCategoryDeleted?: () => void };
       if (meta?.onCategoryDeleted) {
         meta.onCategoryDeleted();
       }
       setShowDeleteDialog(false);
-      return { name: category.name };
-    };
-
-    try {
-      await toast.promise(deleteAction(), {
-        loading: "Wird gelöscht...",
-        success: (data) => `Kategorie "${data.name}" wurde gelöscht`,
-        error: "Fehler beim Löschen der Kategorie",
-      });
-    } finally {
-      setIsDeleting(false);
+    } catch (error) {
+      console.error("Delete category failed:", error);
     }
   };
 

@@ -46,7 +46,7 @@ export function CategorySelect({
         const token = data.session?.access_token;
         if (!token) return;
 
-        const fetchedCategories = await getCategories(token);
+        const fetchedCategories = await getCategories(token, type);
         setInternalCategories(fetchedCategories);
       } catch (error) {
         console.error("Failed to load categories:", error);
@@ -56,7 +56,7 @@ export function CategorySelect({
     };
 
     loadCategories();
-  }, [supabase.auth, preloadedCategories]);
+  }, [supabase.auth, preloadedCategories, type]);
 
   const selectedCategory = categoriesToUse.find(
     (c) => c.id.toString() === value

@@ -9,12 +9,14 @@ import {
   CardContent,
   CardFooter,
 } from "@/components/ui/card";
+import { buttonVariants } from "@/components/ui/button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/ui/logo";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 export default function LoginPage() {
   const supabase = createClient();
@@ -25,6 +27,8 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // Check ob bereits Sitzung besteht, wenn ja dann
+    // in die App weiterleiten
     const checkUser = async () => {
       const {
         data: { session },
@@ -36,6 +40,7 @@ export default function LoginPage() {
     checkUser();
   }, [supabase.auth, router]);
 
+  // Standard Supabase Login handling.
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -121,9 +126,15 @@ export default function LoginPage() {
         <span className="text-accent-foreground pt-4">
           Noch keinen Account?
         </span>
-        <Button variant="outline" className="w-full">
+        <Link
+          href="/register"
+          className={buttonVariants({
+            variant: "secondary",
+            className: "w-full",
+          })}
+        >
           Jetzt registrieren
-        </Button>
+        </Link>
       </CardFooter>
     </Card>
   );
